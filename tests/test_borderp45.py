@@ -1,52 +1,88 @@
 import sys
 import os
 import json
+import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "BorderP45")))
 
-def test_borderp45_routes():
-    from app import app
-    client = app.test_client()
+class TestBorderP45(unittest.TestCase):
+    def setUp(self):
+        from app import app
+        self.client = app.test_client()
 
-    # Test index route
-    res = client.get('/')
-    assert res.status_code == 200
-    assert b'BorderP45 Portal' in res.data
-    assert b'TON Transfer' in res.data
-    assert b'Jetton Transfer' in res.data
+    def test_index_route(self):
+        res = self.client.get('/')
+        self.assertEqual(res.status_code, 200)
+        self.assertIn(b'BorderP45 Portal', res.data)
+        self.assertIn(b'TON Transfer', res.data)
+        self.assertIn(b'Jetton Transfer', res.data)
+        self.assertIn(b'tonconnect-ui.min.js', res.data)
+        self.assertIn(b'id="ton-connect"', res.data)
+        self.assertIn(b'tabindex="0"', res.data)
+        self.assertIn(b'tabindex="-1"', res.data)
+        self.assertIn(b'ArrowRight', res.data)
+        self.assertIn(b'id="walletAddress"', res.data)
+        self.assertIn(b'id="copyAddressBtn"', res.data)
+        self.assertIn(b'aria-label="Copy wallet address"', res.data)
+        self.assertIn(b'id="tonMaxBtn"', res.data)
+        self.assertIn(b'aria-label="Use maximum TON balance"', res.data)
+        self.assertIn(b'fillMaxTonAmount()', res.data)
 
-    # Test sw.js route
-    res_sw = client.get('/sw.js')
-    assert res_sw.status_code == 200
-    assert 'javascript' in res_sw.content_type
+    def test_static_and_manifest_routes(self):
+        res_sw = self.client.get('/sw.js')
+        self.assertEqual(res_sw.status_code, 200)
+        self.assertIn('javascript', res_sw.content_type)
 
-    # Test manifest.json route
-    res_manifest = client.get('/manifest.json')
-    assert res_manifest.status_code == 200
-    assert 'json' in res_manifest.content_type
+        res_manifest = self.client.get('/manifest.json')
+        self.assertEqual(res_manifest.status_code, 200)
+        self.assertIn('json', res_manifest.content_type)
 
-    # Test TON transfer API route
-    res_ton = client.post('/api/transfer/ton', json={
-        'recipient': 'EQD123',
-        'amount': '10.5',
-        'comment': 'Test TON transfer'
-    })
-    assert res_ton.status_code == 200
-    data_ton = json.loads(res_ton.data)
-    assert data_ton['success'] is True
-    assert data_ton['recipient'] == 'EQD123'
+        res_tonconnect_manifest = self.client.get('/tonconnect-manifest.json')
+        self.assertEqual(res_tonconnect_manifest.status_code, 200)
+        self.assertIn('json', res_tonconnect_manifest.content_type)
+        data = json.loads(res_tonconnect_manifest.data)
+        self.assertEqual(data.get('name'), 'BorderP45 Portal')
 
-    # Test Jetton transfer API route
-    res_jetton = client.post('/api/transfer/jetton', json={
-        'jetton_master': 'EQB456',
-        'recipient': 'EQD123',
-        'amount': '100',
-        'comment': 'Test Jetton transfer'
-    })
-    assert res_jetton.status_code == 200
-    data_jetton = json.loads(res_jetton.data)
-    assert data_jetton['success'] is True
-    assert data_jetton['jetton_master'] == 'EQB456'
+    def test_transfer_routes(self):
+        res_ton = self.client.post('/api/transfer/ton', json={
+            'recipient': 'EQD123',
+            'amount': '10.5',
+            'comment': 'Test TON transfer'
+        })
+        self.assertEqual(res_ton.status_code, 200)
+        data_ton = json.loads(res_ton.data)
+        self.assertTrue(data_ton['success'])
+        self.assertEqual(data_ton['recipient'], 'EQD123')
+
+        res_jetton = self.client.post('/api/transfer/jetton', json={
+            'jetton_master': 'EQB456',
+            'recipient': 'EQD123',
+            'amount': '100',
+            'comment': 'Test Jetton transfer'
+        })
+        self.assertEqual(res_jetton.status_code, 200)
+        data_jetton = json.loads(res_jetton.data)
+        self.assertTrue(data_jetton['success'])
+        self.assertEqual(data_jetton['jetton_master'], 'EQB456')
+
+    def test_ton_api_endpoints(self):
+        test_addr = 'EQD000000000000000000000000000000000000000000000'
+
+        # Test account endpoint
+        res_acc = self.client.get(f'/api/ton/account/{test_addr}')
+        self.assertEqual(res_acc.status_code, 200)
+        data_acc = json.loads(res_acc.data)
+        self.assertTrue(data_acc['success'])
+        self.assertEqual(data_acc['address'], test_addr)
+        self.assertIn('balance', data_acc)
+
+        # Test transactions endpoint
+        res_tx = self.client.get(f'/api/ton/transactions/{test_addr}')
+        self.assertEqual(res_tx.status_code, 200)
+        data_tx = json.loads(res_tx.data)
+        self.assertTrue(data_tx['success'])
+        self.assertEqual(data_tx['address'], test_addr)
+        self.assertIsInstance(data_tx['transactions'], list)
 
 def test_tonconnect_parse_route():
     from app import app
@@ -78,3 +114,6 @@ def test_tonconnect_connect_route():
     assert data['success'] is True
     assert data['response']['event'] == 'connect'
     assert data['response']['id'] == 'test_connect_id'
+
+if __name__ == '__main__':
+    unittest.main()
