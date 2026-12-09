@@ -2,6 +2,7 @@ import sys
 import os
 import json
 import unittest
+from urllib.parse import quote
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "BorderP45")))
 
@@ -85,10 +86,15 @@ class TestBorderP45(unittest.TestCase):
         self.assertEqual(data_parse['parsed']['items'][0]['name'], 'ton_addr')
         self.assertEqual(data_parse['parsed']['items'][1]['name'], 'ton_proof')
 
-        res_parse_get = self.client.get(f'/api/tonconnect/parse?url={test_endpoint_url}')
+        res_parse_get = self.client.get(f'/api/tonconnect/parse?url={quote(test_endpoint_url, safe="")}')
         self.assertEqual(res_parse_get.status_code, 200)
         data_parse_get = json.loads(res_parse_get.data)
         self.assertTrue(data_parse_get['success'])
+        self.assertEqual(data_parse_get['parsed']['version'], '2')
+        self.assertEqual(data_parse_get['parsed']['id'], 'fd97f7f6ad60461e4885761d2cdc430d130c6c19854af1e8771685d0675e1f11')
+        self.assertEqual(data_parse_get['parsed']['trace_id'], '01a0ca5f-f49a-73b4-b0e9-d5cfeed14928')
+        self.assertEqual(data_parse_get['parsed']['manifest_url'], 'https://tonviewer.com/tc-manifest.json')
+        self.assertEqual(len(data_parse_get['parsed']['items']), 2)
 
         view_url = "https://go.gramwallet.io/view/?ton=UQBVHkPhkJvxjq2bDun3-ju0cQNOpHYxVkWCwYAyClohC9Bn"
         res_view = self.client.post('/api/tonconnect/parse', json={'url': view_url})
