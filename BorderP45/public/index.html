@@ -195,7 +195,7 @@
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('tonTab', this)">TON Transfer</button>
       <button class="tab-btn" onclick="switchTab('jettonTab', this)">Jetton Transfer</button>
-      <button class="tab-btn" onclick="switchTab('tonConnectTab', this)">TON Connect</button>
+      <button id="tonConnectTabBtn" class="tab-btn" onclick="switchTab('tonConnectTab', this)">TON Connect</button>
     </div>
 
     <!-- TON Tab -->
@@ -445,9 +445,9 @@
     async function checkUrlParamsAndParse() {
       const urlParams = new URLSearchParams(window.location.search);
       if (urlParams.has('v') || urlParams.has('r') || urlParams.has('id')) {
-        switchTab('tonconnectTab', document.getElementById('tonconnectTabBtn'));
-        document.getElementById('tcUrl').value = window.location.href;
-        await parseTonconnectUrl(window.location.href);
+        switchTab('tonConnectTab', document.getElementById('tonConnectTabBtn'));
+        document.getElementById('tonConnectUrl').value = window.location.href;
+        document.getElementById('tonConnectForm').requestSubmit();
       }
     }
 

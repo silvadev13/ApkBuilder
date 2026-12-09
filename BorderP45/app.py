@@ -112,6 +112,8 @@ def tonconnect_parse():
                 request_payload = json.loads(unquote(raw_r))
             except Exception as e:
                 return jsonify({"success": False, "error": f"Failed to parse 'r' parameter payload: {str(e)}"}), 400
+    if not isinstance(request_payload, dict):
+        request_payload = {"raw": request_payload}
 
     manifest_url = request_payload.get("manifestUrl", "")
     items = request_payload.get("items", [])
