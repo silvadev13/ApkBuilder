@@ -252,6 +252,7 @@
       <button class="tab-btn active" id="tab-ton" role="tab" aria-selected="true" tabindex="0" aria-controls="tonTab" onclick="switchTab('tonTab', this)">TON Transfer</button>
       <button class="tab-btn" id="tab-jetton" role="tab" aria-selected="false" tabindex="-1" aria-controls="jettonTab" onclick="switchTab('jettonTab', this)">Jetton Transfer</button>
       <button class="tab-btn" id="tab-activity" role="tab" aria-selected="false" tabindex="-1" aria-controls="activityTab" onclick="switchTab('activityTab', this)">Activity</button>
+      <button class="tab-btn" id="tonconnectTabBtn" role="tab" aria-selected="false" tabindex="-1" aria-controls="tonconnectTab" onclick="switchTab('tonconnectTab', this)">TonConnect</button>
     </div>
 
     <!-- TON Tab -->
@@ -305,6 +306,35 @@
     <div id="activityTab" class="tab-content" role="tabpanel" aria-labelledby="tab-activity">
       <h3 style="margin-bottom:12px; font-size:1.1rem; color:#38bdf8;">Recent Transactions</h3>
       <div id="activityList" style="color: var(--text-muted); font-size:0.9rem;">Connect your wallet to view transactions.</div>
+    </div>
+
+    <!-- TonConnect Tab -->
+    <div id="tonconnectTab" class="tab-content">
+      <form id="tonconnectForm" onsubmit="handleParseTonconnect(event)">
+        <div class="form-group">
+          <label for="tcUrl">TonConnect Request Link or Raw Params</label>
+          <textarea id="tcUrl" rows="3" placeholder="https://connect.gramwallet.io/?v=2&id=..."></textarea>
+        </div>
+        <button type="submit" class="btn-submit">Parse Request</button>
+      </form>
+
+      <div id="tcDetails" style="display:none; margin-top:16px;">
+        <div class="form-group">
+          <label>Manifest URL</label>
+          <input type="text" id="tcManifestUrl" readonly>
+        </div>
+        <div class="form-group">
+          <label>Proof Payload</label>
+          <input type="text" id="tcProofPayload" readonly>
+        </div>
+        <div class="form-group">
+          <label>Return URL</label>
+          <input type="text" id="tcReturnUrl" readonly>
+        </div>
+        <button type="button" class="btn-submit" onclick="handleConnectApprove()">Approve Connection</button>
+      </div>
+
+      <div id="tcStatus" class="status-card"></div>
     </div>
   </div>
 
@@ -536,6 +566,99 @@
         form.removeAttribute('aria-busy');
       }
     }
+
+    let currentTcParsedData = null;
+
+    async function checkUrlParamsAndParse() {
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.has('v') || urlParams.has('r') || urlParams.has('id')) {
+        switchTab('tonconnectTab', document.getElementById('tonconnectTabBtn'));
+        document.getElementById('tcUrl').value = window.location.href;
+        await parseTonconnectUrl(window.location.href);
+      }
+    }
+
+    async function parseTonconnectUrl(urlStr) {
+      const statusDiv = document.getElementById('tcStatus');
+      const detailsDiv = document.getElementById('tcDetails');
+      statusDiv.className = 'status-card';
+      statusDiv.style.display = 'none';
+
+      try {
+        const response = await fetch('/api/tonconnect/parse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: urlStr })
+        });
+        const result = await response.json();
+        if (response.ok && result.success) {
+          currentTcParsedData = result;
+          detailsDiv.style.display = 'block';
+          document.getElementById('tcManifestUrl').value = result.manifestUrl || 'N/A';
+
+          let proofPayload = '';
+          if (Array.isArray(result.items)) {
+            const proofItem = result.items.find(i => i.name === 'ton_proof');
+            if (proofItem) proofPayload = proofItem.payload || '';
+          }
+          document.getElementById('tcProofPayload').value = proofPayload || 'N/A';
+          document.getElementById('tcReturnUrl').value = result.ret || 'N/A';
+
+          statusDiv.className = 'status-card success';
+          statusDiv.innerHTML = `<strong>TonConnect Request Parsed!</strong><br>Version: ${result.v || '2'}, ID: ${result.id || 'N/A'}`;
+        } else {
+          statusDiv.className = 'status-card error';
+          statusDiv.innerHTML = `<strong>Error:</strong> ${result.error || 'Failed to parse TonConnect request'}`;
+        }
+      } catch (err) {
+        statusDiv.className = 'status-card error';
+        statusDiv.innerHTML = `<strong>Network Error:</strong> ${err.message}`;
+      }
+    }
+
+    async function handleParseTonconnect(event) {
+      event.preventDefault();
+      const rawUrl = document.getElementById('tcUrl').value;
+      if (rawUrl) {
+        await parseTonconnectUrl(rawUrl);
+      }
+    }
+
+    async function handleConnectApprove() {
+      if (!currentTcParsedData) return;
+      const statusDiv = document.getElementById('tcStatus');
+
+      let proofPayload = '';
+      if (Array.isArray(currentTcParsedData.items)) {
+        const proofItem = currentTcParsedData.items.find(i => i.name === 'ton_proof');
+        if (proofItem) proofPayload = proofItem.payload || '';
+      }
+
+      try {
+        const response = await fetch('/api/tonconnect/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: currentTcParsedData.id,
+            ret: currentTcParsedData.ret,
+            proof_payload: proofPayload
+          })
+        });
+        const result = await response.json();
+        if (response.ok && result.success) {
+          statusDiv.className = 'status-card success';
+          statusDiv.innerHTML = `<strong>Approved!</strong><br>${result.message}<br><pre style="margin-top:8px; font-size:0.75rem; word-break:break-all;">${JSON.stringify(result.response, null, 2)}</pre>`;
+        } else {
+          statusDiv.className = 'status-card error';
+          statusDiv.innerHTML = `<strong>Error:</strong> ${result.error || 'Failed to connect'}`;
+        }
+      } catch (err) {
+        statusDiv.className = 'status-card error';
+        statusDiv.innerHTML = `<strong>Network Error:</strong> ${err.message}`;
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', checkUrlParamsAndParse);
   </script>
 </body>
 </html>

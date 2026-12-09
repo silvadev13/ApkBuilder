@@ -78,69 +78,128 @@ def transfer_jetton():
         "comment": comment
     }), 200
 
-@app.route("/api/tonconnect/parse", methods=["POST", "GET"])
-def parse_tonconnect_endpoint():
+@app.route("/api/tonconnect/parse", methods=["GET", "POST"])
+def tonconnect_parse():
     import json
-    from urllib.parse import urlparse, parse_qs
+    from urllib.parse import unquote, parse_qs, urlparse
 
     if request.method == "POST":
-        data = request.get_json(silent=True) or {}
-        url = data.get("url", "")
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            data = {}
+        raw_url = data.get("url") or ""
+        if not isinstance(raw_url, str):
+            return jsonify({"success": False, "error": "'url' must be a string"}), 400
     else:
-        url = request.args.get("url", "")
+        raw_url = request.args.get("url") or ""
 
-    if not url:
+    version = request.args.get("v") or ""
+    connect_id = request.args.get("id") or ""
+    trace_id = request.args.get("trace_id") or ""
+    request_payload_raw = request.args.get("r") or ""
+    return_url = request.args.get("ret") or ""
+    ton_address = request.args.get("ton") or ""
+
+    if not (raw_url or version or connect_id or request_payload_raw or return_url):
         return jsonify({"success": False, "error": "URL parameter is required"}), 400
 
-    try:
-        parsed_url = urlparse(url)
-        params = parse_qs(parsed_url.query)
+    parsed_url = urlparse(raw_url) if raw_url else None
+    if raw_url:
+        params = parse_qs(parsed_url.query or raw_url)
+        version = version or params.get("v", [""])[0]
+        connect_id = connect_id or params.get("id", [""])[0]
+        trace_id = trace_id or params.get("trace_id", [""])[0]
+        request_payload_raw = request_payload_raw or params.get("r", [""])[0]
+        return_url = return_url or params.get("ret", [""])[0]
+        ton_address = ton_address or params.get("ton", [""])[0]
 
-        version = params.get("v", [""])[0]
-        client_id = params.get("id", [""])[0]
-        trace_id = params.get("trace_id", [""])[0]
-        return_url = params.get("ret", [""])[0]
-        raw_r = params.get("r", [""])[0]
-        ton_address = params.get("ton", [""])[0]
-
-        manifest_url = ""
-        items = []
-        if raw_r:
+    request_payload = {}
+    if request_payload_raw:
+        try:
+            request_payload = json.loads(request_payload_raw)
+        except Exception:
             try:
-                request_data = json.loads(raw_r)
-                manifest_url = request_data.get("manifestUrl", "")
-                items = request_data.get("items", [])
+                request_payload = json.loads(unquote(request_payload_raw))
             except Exception as e:
                 return jsonify({"success": False, "error": f"Failed to parse 'r' parameter payload: {str(e)}"}), 400
+    if not isinstance(request_payload, dict):
+        return jsonify({"success": False, "error": "'r' parameter payload must be a JSON object"}), 400
 
-        return jsonify({
-            "success": True,
-            "parsed": {
-                "version": version,
-                "id": client_id,
-                "trace_id": trace_id,
-                "return_url": return_url,
-                "manifest_url": manifest_url,
-                "items": items,
-                "ton_address": ton_address,
-                "host": parsed_url.netloc,
-                "scheme": parsed_url.scheme
-            }
-        }), 200
-    except Exception as e:
-        return jsonify({"success": False, "error": f"Invalid endpoint URL: {str(e)}"}), 400
+    manifest_url = request_payload.get("manifestUrl", "")
+    items = request_payload.get("items", [])
+    if not isinstance(items, list):
+        items = []
+
+    return jsonify({
+        "success": True,
+        "v": version,
+        "id": connect_id,
+        "ret": return_url,
+        "request": request_payload,
+        "manifestUrl": manifest_url,
+        "items": items,
+        "parsed": {
+            "version": version,
+            "id": connect_id,
+            "trace_id": trace_id,
+            "return_url": return_url,
+            "manifest_url": manifest_url,
+            "items": items,
+            "ton_address": ton_address,
+            "host": parsed_url.netloc if parsed_url else "",
+            "scheme": parsed_url.scheme if parsed_url else ""
+        }
+    }), 200
 
 @app.route("/api/tonconnect/connect", methods=["POST"])
-def connect_tonconnect():
-    data = request.get_json(silent=True) or {}
+def tonconnect_connect():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
     client_id = data.get("id")
-    wallet_address = data.get("wallet_address", "EQD_simulated_wallet_address_12345")
-    manifest_url = data.get("manifest_url", "")
-
     if not client_id:
         return jsonify({"success": False, "error": "Client ID (id) is required"}), 400
 
+    wallet_address = data.get("wallet_address") or data.get("address") or "EQD_simulated_wallet_address_12345"
+    manifest_url = data.get("manifest_url", "")
+    return_url = data.get("ret", "")
+
     session_id = "tc_session_" + os.urandom(8).hex()
+    proof_signature = os.urandom(32).hex()
+
+    response_event = {
+        "event": "connect",
+        "id": client_id,
+        "payload": {
+            "items": [
+                {
+                    "name": "ton_addr",
+                    "address": wallet_address,
+                    "network": "-239",
+                    "publicKey": os.urandom(32).hex(),
+                    "walletStateInit": "te6ccgEBAQEAAgAAAA=="
+                },
+                {
+                    "name": "ton_proof",
+                    "proof": {
+                        "timestamp": 1700000000,
+                        "domain": {
+                            "lengthBytes": 12,
+                            "value": "tonviewer.com"
+                        },
+                        "signature": proof_signature,
+                        "payload": data.get("proof_payload", "")
+                    }
+                }
+            ],
+            "device": {
+                "platform": "chrome",
+                "appName": "BorderP45",
+                "appVersion": "1.0.0",
+                "maxProtocolVersion": 2
+            }
+        }
+    }
 
     return jsonify({
         "success": True,
@@ -149,7 +208,9 @@ def connect_tonconnect():
         "client_id": client_id,
         "wallet_address": wallet_address,
         "manifest_url": manifest_url,
-        "status": "connected"
+        "status": "connected",
+        "response": response_event,
+        "return_url": return_url
     }), 200
 
 @app.route("/api/ton/account/<address>", methods=["GET"])
