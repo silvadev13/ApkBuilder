@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BorderP45 - TON & Jetton Portal</title>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0088cc">
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --accent-color: #0088cc;
+      --accent-hover: #0077b5;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-color: #334155;
+      --success-color: #22c55e;
+      --error-color: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 480px;
+      margin-top: 20px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    header h1 {
+      font-size: 1.8rem;
+      font-weight: 700;
+      color: #38bdf8;
+      margin-bottom: 6px;
+    }
+
+    header p {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+    }
+
+    .tabs {
+      display: flex;
+      background-color: var(--card-bg);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 20px;
+      border: 1px solid var(--border-color);
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 12px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 1rem;
+      cursor: pointer;
+      border-radius: 8px;
+      transition: all 0.2s ease;
+    }
+
+    .tab-btn.active {
+      background-color: var(--accent-color);
+      color: #ffffff;
+    }
+
+    .tab-content {
+      display: none;
+      background-color: var(--card-bg);
+      border-radius: 16px;
+      padding: 24px;
+      border: 1px solid var(--border-color);
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    .form-group {
+      margin-bottom: 18px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    input, textarea {
+      width: 100%;
+      padding: 12px 14px;
+      background-color: #0f172a;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--text-main);
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input:focus, textarea:focus {
+      border-color: var(--accent-color);
+    }
+
+    button.btn-submit {
+      width: 100%;
+      padding: 14px;
+      background-color: var(--accent-color);
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.2s;
+      margin-top: 8px;
+    }
+
+    button.btn-submit:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .status-card {
+      margin-top: 20px;
+      padding: 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      display: none;
+      word-break: break-all;
+    }
+
+    .status-card.success {
+      display: block;
+      background-color: rgba(34, 197, 94, 0.15);
+      border: 1px solid var(--success-color);
+      color: #4ade80;
+    }
+
+    .status-card.error {
+      display: block;
+      background-color: rgba(239, 68, 68, 0.15);
+      border: 1px solid var(--error-color);
+      color: #f87171;
+    }
+
+    .offline-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      border-radius: 20px;
+      background-color: #334155;
+      color: var(--text-muted);
+      margin-top: 10px;
+    }
+
+    .offline-badge.online {
+      background-color: rgba(34, 197, 94, 0.2);
+      color: #4ade80;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>BorderP45 Portal</h1>
+      <p>TON & Jetton Transfers</p>
+      <div id="connectionStatus" class="offline-badge">Checking connection...</div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('tonTab', this)">TON Transfer</button>
+      <button class="tab-btn" onclick="switchTab('jettonTab', this)">Jetton Transfer</button>
+      <button id="tonConnectTabBtn" class="tab-btn" onclick="switchTab('tonConnectTab', this)">TON Connect</button>
+    </div>
+
+    <!-- TON Tab -->
+    <div id="tonTab" class="tab-content active">
+      <form id="tonForm" onsubmit="handleTonTransfer(event)">
+        <div class="form-group">
+          <label for="tonRecipient">Recipient Address</label>
+          <input type="text" id="tonRecipient" placeholder="e.g. EQD..." required>
+        </div>
+        <div class="form-group">
+          <label for="tonAmount">Amount (TON)</label>
+          <input type="number" id="tonAmount" step="any" placeholder="0.00" required>
+        </div>
+        <div class="form-group">
+          <label for="tonComment">Comment / Payload (Optional)</label>
+          <input type="text" id="tonComment" placeholder="Transfer memo">
+        </div>
+        <button type="submit" class="btn-submit">Send TON</button>
+      </form>
+      <div id="tonStatus" class="status-card"></div>
+    </div>
+
+    <!-- Jetton Tab -->
+    <div id="jettonTab" class="tab-content">
+      <form id="jettonForm" onsubmit="handleJettonTransfer(event)">
+        <div class="form-group">
+          <label for="jettonMaster">Jetton Master / Wallet Address</label>
+          <input type="text" id="jettonMaster" placeholder="e.g. EQB..." required>
+        </div>
+        <div class="form-group">
+          <label for="jettonRecipient">Recipient Address</label>
+          <input type="text" id="jettonRecipient" placeholder="e.g. EQD..." required>
+        </div>
+        <div class="form-group">
+          <label for="jettonAmount">Jetton Amount</label>
+          <input type="number" id="jettonAmount" step="any" placeholder="0.00" required>
+        </div>
+        <div class="form-group">
+          <label for="jettonComment">Comment / Payload (Optional)</label>
+          <input type="text" id="jettonComment" placeholder="Transfer memo">
+        </div>
+        <button type="submit" class="btn-submit">Send Jetton</button>
+      </form>
+      <div id="jettonStatus" class="status-card"></div>
+    </div>
+
+    <!-- TON Connect Tab -->
+    <div id="tonConnectTab" class="tab-content">
+      <form id="tonConnectForm" onsubmit="handleTonConnectParse(event)">
+        <div class="form-group">
+          <label for="tonConnectUrl">TON Connect Endpoint URL</label>
+          <input type="text" id="tonConnectUrl" placeholder="https://connect.gramwallet.io/?v=2&id=..." required>
+        </div>
+        <button type="submit" class="btn-submit">Parse Endpoint</button>
+      </form>
+      <div id="tonConnectStatus" class="status-card"></div>
+      <div id="tonConnectDetails" style="display:none; margin-top:16px; background-color:#0f172a; padding:16px; border-radius:8px; border:1px solid var(--border-color);">
+        <h3 style="font-size:1.05rem; margin-bottom:12px; color:#38bdf8;">Parsed Endpoint Details</h3>
+        <p style="font-size:0.85rem; margin-bottom:6px;"><strong>Host:</strong> <span id="tcHost"></span></p>
+        <p style="font-size:0.85rem; margin-bottom:6px;" id="tcTonAddressRow" style="display:none;"><strong>TON Address:</strong> <span id="tcTonAddress" style="word-break:break-all;"></span></p>
+        <p style="font-size:0.85rem; margin-bottom:6px;"><strong>Version:</strong> <span id="tcVersion"></span></p>
+        <p style="font-size:0.85rem; margin-bottom:6px;"><strong>Client ID:</strong> <span id="tcClientId" style="word-break:break-all;"></span></p>
+        <p style="font-size:0.85rem; margin-bottom:6px;"><strong>Trace ID:</strong> <span id="tcTraceId"></span></p>
+        <p style="font-size:0.85rem; margin-bottom:6px;"><strong>Manifest URL:</strong> <a id="tcManifestUrl" href="#" target="_blank" style="color:#38bdf8; word-break:break-all;"></a></p>
+        <p style="font-size:0.85rem; margin-bottom:6px;"><strong>Return URL:</strong> <span id="tcReturnUrl" style="word-break:break-all;"></span></p>
+        <p style="font-size:0.85rem; margin-bottom:12px;"><strong>Requested Items:</strong> <pre id="tcItems" style="background:#1e293b; padding:8px; border-radius:6px; font-size:0.8rem; overflow-x:auto;"></pre></p>
+        <button type="button" class="btn-submit" style="background-color:#22c55e;" onclick="handleTonConnectEstablish()">Simulate Wallet Connection</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function switchTab(tabId, btnElement) {
+      document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+
+      document.getElementById(tabId).classList.add('active');
+      btnElement.classList.add('active');
+    }
+
+    function updateOnlineStatus() {
+      const badge = document.getElementById('connectionStatus');
+      if (navigator.onLine) {
+        badge.textContent = '● Online / PWA Ready';
+        badge.classList.add('online');
+      } else {
+        badge.textContent = '○ Offline Mode';
+        badge.classList.remove('online');
+      }
+    }
+
+    window.addEventListener('online', updateOnlineStatus);
+    window.addEventListener('offline', updateOnlineStatus);
+    updateOnlineStatus();
+
+    // Register Service Worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js')
+          .then(reg => console.log('ServiceWorker registered with scope:', reg.scope))
+          .catch(err => console.error('ServiceWorker registration failed:', err));
+      });
+    }
+
+    async function handleTonTransfer(event) {
+      event.preventDefault();
+      const statusDiv = document.getElementById('tonStatus');
+      statusDiv.className = 'status-card';
+      statusDiv.style.display = 'none';
+
+      const recipient = document.getElementById('tonRecipient').value;
+      const amount = document.getElementById('tonAmount').value;
+      const comment = document.getElementById('tonComment').value;
+
+      try {
+        const response = await fetch('/api/transfer/ton', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ recipient, amount, comment })
+        });
+        const result = await response.json();
+        if (response.ok && result.success) {
+          statusDiv.className = 'status-card success';
+          statusDiv.innerHTML = `<strong>Success!</strong><br>${result.message}<br><small>Tx Hash: ${result.tx_hash}</small>`;
+        } else {
+          statusDiv.className = 'status-card error';
+          statusDiv.innerHTML = `<strong>Error:</strong> ${result.error || 'Failed to send TON'}`;
+        }
+      } catch (err) {
+        statusDiv.className = 'status-card error';
+        statusDiv.innerHTML = `<strong>Network Error:</strong> ${err.message}`;
+      }
+    }
+
+    let currentParsedData = null;
+
+    async function handleTonConnectParse(event) {
+      event.preventDefault();
+      const statusDiv = document.getElementById('tonConnectStatus');
+      const detailsDiv = document.getElementById('tonConnectDetails');
+      statusDiv.className = 'status-card';
+      statusDiv.style.display = 'none';
+      detailsDiv.style.display = 'none';
+      currentParsedData = null;
+
+      const url = document.getElementById('tonConnectUrl').value;
+
+      try {
+        const response = await fetch('/api/tonconnect/parse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url })
+        });
+        const result = await response.json();
+        if (response.ok && result.success) {
+          currentParsedData = result.parsed;
+          document.getElementById('tcHost').textContent = result.parsed.host || 'N/A';
+          if (result.parsed.ton_address) {
+            document.getElementById('tcTonAddress').textContent = result.parsed.ton_address;
+            document.getElementById('tcTonAddressRow').style.display = 'block';
+          } else {
+            document.getElementById('tcTonAddressRow').style.display = 'none';
+          }
+          document.getElementById('tcVersion').textContent = result.parsed.version || 'N/A';
+          document.getElementById('tcClientId').textContent = result.parsed.id || 'N/A';
+          document.getElementById('tcTraceId').textContent = result.parsed.trace_id || 'N/A';
+
+          const manifestElem = document.getElementById('tcManifestUrl');
+          manifestElem.textContent = result.parsed.manifest_url || 'N/A';
+          manifestElem.href = result.parsed.manifest_url || '#';
+
+          document.getElementById('tcReturnUrl').textContent = result.parsed.return_url || 'N/A';
+          document.getElementById('tcItems').textContent = JSON.stringify(result.parsed.items, null, 2);
+
+          detailsDiv.style.display = 'block';
+        } else {
+          statusDiv.className = 'status-card error';
+          statusDiv.innerHTML = `<strong>Error:</strong> ${result.error || 'Failed to parse endpoint URL'}`;
+        }
+      } catch (err) {
+        statusDiv.className = 'status-card error';
+        statusDiv.innerHTML = `<strong>Network Error:</strong> ${err.message}`;
+      }
+    }
+
+    async function handleTonConnectEstablish() {
+      if (!currentParsedData) return;
+      const statusDiv = document.getElementById('tonConnectStatus');
+
+      try {
+        const response = await fetch('/api/tonconnect/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: currentParsedData.id,
+            manifest_url: currentParsedData.manifest_url,
+            wallet_address: 'EQD_simulated_wallet_address_12345'
+          })
+        });
+        const result = await response.json();
+        if (response.ok && result.success) {
+          statusDiv.className = 'status-card success';
+          statusDiv.innerHTML = `<strong>Success!</strong><br>${result.message}<br><small>Session ID: ${result.session_id}</small><br><small>Connected Address: ${result.wallet_address}</small>`;
+        } else {
+          statusDiv.className = 'status-card error';
+          statusDiv.innerHTML = `<strong>Error:</strong> ${result.error || 'Failed to establish connection'}`;
+        }
+      } catch (err) {
+        statusDiv.className = 'status-card error';
+        statusDiv.innerHTML = `<strong>Network Error:</strong> ${err.message}`;
+      }
+    }
+
+    async function handleJettonTransfer(event) {
+      event.preventDefault();
+      const statusDiv = document.getElementById('jettonStatus');
+      statusDiv.className = 'status-card';
+      statusDiv.style.display = 'none';
+
+      const jettonMaster = document.getElementById('jettonMaster').value;
+      const recipient = document.getElementById('jettonRecipient').value;
+      const amount = document.getElementById('jettonAmount').value;
+      const comment = document.getElementById('jettonComment').value;
+
+      try {
+        const response = await fetch('/api/transfer/jetton', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jetton_master: jettonMaster, recipient, amount, comment })
+        });
+        const result = await response.json();
+        if (response.ok && result.success) {
+          statusDiv.className = 'status-card success';
+          statusDiv.innerHTML = `<strong>Success!</strong><br>${result.message}<br><small>Tx Hash: ${result.tx_hash}</small>`;
+        } else {
+          statusDiv.className = 'status-card error';
+          statusDiv.innerHTML = `<strong>Error:</strong> ${result.error || 'Failed to send Jetton'}`;
+        }
+      } catch (err) {
+        statusDiv.className = 'status-card error';
+        statusDiv.innerHTML = `<strong>Network Error:</strong> ${err.message}`;
+      }
+    }
+
+    let currentTcParsedData = null;
+
+    async function checkUrlParamsAndParse() {
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.has('v') || urlParams.has('r') || urlParams.has('id')) {
+        switchTab('tonConnectTab', document.getElementById('tonConnectTabBtn'));
+        document.getElementById('tonConnectUrl').value = window.location.href;
+        document.getElementById('tonConnectForm').requestSubmit();
+      }
+    }
+
+    async function parseTonconnectUrl(urlStr) {
+      const statusDiv = document.getElementById('tcStatus');
+      const detailsDiv = document.getElementById('tcDetails');
+      statusDiv.className = 'status-card';
+      statusDiv.style.display = 'none';
+
+      try {
+        const response = await fetch('/api/tonconnect/parse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: urlStr })
+        });
+        const result = await response.json();
+        if (response.ok && result.success) {
+          currentTcParsedData = result;
+          detailsDiv.style.display = 'block';
+          document.getElementById('tcManifestUrl').value = result.manifestUrl || 'N/A';
+
+          let proofPayload = '';
+          if (Array.isArray(result.items)) {
+            const proofItem = result.items.find(i => i.name === 'ton_proof');
+            if (proofItem) proofPayload = proofItem.payload || '';
+          }
+          document.getElementById('tcProofPayload').value = proofPayload || 'N/A';
+          document.getElementById('tcReturnUrl').value = result.ret || 'N/A';
+
+          statusDiv.className = 'status-card success';
+          statusDiv.innerHTML = `<strong>TonConnect Request Parsed!</strong><br>Version: ${result.v || '2'}, ID: ${result.id || 'N/A'}`;
+        } else {
+          statusDiv.className = 'status-card error';
+          statusDiv.innerHTML = `<strong>Error:</strong> ${result.error || 'Failed to parse TonConnect request'}`;
+        }
+      } catch (err) {
+        statusDiv.className = 'status-card error';
+        statusDiv.innerHTML = `<strong>Network Error:</strong> ${err.message}`;
+      }
+    }
+
+    async function handleParseTonconnect(event) {
+      event.preventDefault();
+      const rawUrl = document.getElementById('tcUrl').value;
+      if (rawUrl) {
+        await parseTonconnectUrl(rawUrl);
+      }
+    }
+
+    async function handleConnectApprove() {
+      if (!currentTcParsedData) return;
+      const statusDiv = document.getElementById('tcStatus');
+
+      let proofPayload = '';
+      if (Array.isArray(currentTcParsedData.items)) {
+        const proofItem = currentTcParsedData.items.find(i => i.name === 'ton_proof');
+        if (proofItem) proofPayload = proofItem.payload || '';
+      }
+
+      try {
+        const response = await fetch('/api/tonconnect/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: currentTcParsedData.id,
+            ret: currentTcParsedData.ret,
+            proof_payload: proofPayload
+          })
+        });
+        const result = await response.json();
+        if (response.ok && result.success) {
+          statusDiv.className = 'status-card success';
+          statusDiv.innerHTML = `<strong>Approved!</strong><br>${result.message}<br><pre style="margin-top:8px; font-size:0.75rem; word-break:break-all;">${JSON.stringify(result.response, null, 2)}</pre>`;
+        } else {
+          statusDiv.className = 'status-card error';
+          statusDiv.innerHTML = `<strong>Error:</strong> ${result.error || 'Failed to connect'}`;
+        }
+      } catch (err) {
+        statusDiv.className = 'status-card error';
+        statusDiv.innerHTML = `<strong>Network Error:</strong> ${err.message}`;
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', checkUrlParamsAndParse);
+  </script>
+</body>
+</html>
