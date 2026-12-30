@@ -9,6 +9,22 @@ app = Flask(__name__, static_folder="public")
 
 PUBLIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public")
 
+
+TONAPI_BASE = "https://tonapi.io/v2"
+
+
+def tonapi_get(path):
+    """GET a TonAPI path and return the decoded JSON. Uses TONAPI_KEY when set;
+    TonAPI also answers without a key, at a lower rate limit."""
+    headers = {"Accept": "application/json"}
+    tonapi_key = os.getenv("TONAPI_KEY")
+    if tonapi_key:
+        headers["Authorization"] = f"Bearer {tonapi_key}"
+    req = urllib.request.Request(TONAPI_BASE + path, headers=headers)
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        return json.loads(resp.read().decode())
+
+
 @app.route("/")
 def index():
     return send_from_directory(PUBLIC_DIR, "index.html")
@@ -28,8 +44,19 @@ def manifest():
 
 @app.route("/tonconnect-manifest.json")
 def tonconnect_manifest():
-    response = send_from_directory(PUBLIC_DIR, "tonconnect-manifest.json")
-    response.headers["Content-Type"] = "application/json"
+    # The wallet (Tonkeeper, ...) fetches this file and shows the app name and icon
+    # when it asks the user to connect. "url" must be the origin the app is served
+    # from, so it is built per request; set PUBLIC_URL when running behind a proxy
+    # that rewrites the host.
+    with open(os.path.join(PUBLIC_DIR, "tonconnect-manifest.json"), encoding="utf-8") as f:
+        manifest = json.load(f)
+    base = (os.getenv("PUBLIC_URL") or request.host_url).rstrip("/")
+    manifest["url"] = base
+    manifest["iconUrl"] = base + "/icon-180.png"
+    response = jsonify(manifest)
+    # Wallets read the manifest from a different origin.
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Cache-Control"] = "no-cache"
     return response
 
 @app.route("/<path:filename>")
@@ -82,74 +109,103 @@ def transfer_jetton():
 
 @app.route("/api/ton/account/<address>", methods=["GET"])
 def get_ton_account(address):
-    # Try querying TonAPI if TONAPI_KEY is available or fallback to local data/simulation
-    tonapi_key = os.getenv("TONAPI_KEY")
-    if tonapi_key:
-        try:
-            req = urllib.request.Request(
-                f"https://tonapi.io/v2/accounts/{quote(address, safe='')}",
-                headers={"Authorization": f"Bearer {tonapi_key}"}
-            )
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                data = json.loads(resp.read().decode())
-                balance_nano = int(data.get("balance", 0))
-                return jsonify({
-                    "success": True,
-                    "address": address,
-                    "balance": f"{balance_nano / 1e9:.4f}",
-                    "raw_balance": str(balance_nano),
-                    "status": data.get("status", "active")
-                }), 200
-        except urllib.error.HTTPError as e:
-            # TonAPI returns 404 for addresses that were never initialized on chain: zero balance
-            if e.code == 404:
-                return jsonify({
-                    "success": True,
-                    "address": address,
-                    "balance": "0.0000",
-                    "raw_balance": "0",
-                    "status": "uninit"
-                }), 200
+    try:
+        data = tonapi_get(f"/accounts/{quote(address, safe='')}")
+        balance_nano = int(data.get("balance", 0))
+        return jsonify({
+            "success": True,
+            "address": address,
+            "balance": f"{balance_nano / 1e9:.4f}",
+            "raw_balance": str(balance_nano),
+            "status": data.get("status", "active")
+        }), 200
+    except urllib.error.HTTPError as e:
+        # TonAPI returns 404 for addresses that were never initialized on chain: zero balance
+        if e.code == 404:
+            return jsonify({
+                "success": True,
+                "address": address,
+                "balance": "0.0000",
+                "raw_balance": "0",
+                "status": "uninit"
+            }), 200
+        if e.code in (400, 422):
+            return jsonify({"success": False, "address": address, "error": "Invalid TON address"}), 400
+        if os.getenv("TONAPI_KEY"):
             return jsonify({"success": False, "address": address, "error": "TonAPI request failed"}), 502
-        except Exception:
+    except Exception:
+        if os.getenv("TONAPI_KEY"):
             return jsonify({"success": False, "address": address, "error": "TonAPI request failed"}), 502
 
+    # TonAPI is unreachable and no key is configured: local demo data, flagged so the
+    # page never presents it as the connected wallet's real balance.
     return jsonify({
         "success": True,
+        "simulated": True,
         "address": address,
         "balance": "12.4500",
         "raw_balance": "12450000000",
         "status": "active"
     }), 200
 
+
+@app.route("/api/ton/jetton/<master>/<owner>", methods=["GET"])
+def get_jetton_wallet(master, owner):
+    """The owner's jetton wallet contract for a jetton master, plus its decimals.
+    A jetton transfer is sent to that contract, not to the master."""
+    try:
+        data = tonapi_get(f"/accounts/{quote(owner, safe='')}/jettons/{quote(master, safe='')}")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return jsonify({"success": False, "error": "This wallet holds no balance of that jetton"}), 404
+        if e.code in (400, 422):
+            return jsonify({"success": False, "error": "Invalid jetton master or wallet address"}), 400
+        return jsonify({"success": False, "error": "TonAPI request failed"}), 502
+    except Exception:
+        return jsonify({"success": False, "error": "TonAPI request failed"}), 502
+
+    wallet = (data.get("wallet_address") or {}).get("address")
+    meta = data.get("jetton") or {}
+    if not wallet:
+        return jsonify({"success": False, "error": "Jetton wallet not found"}), 404
+    # Never guess the decimals: a wrong guess scales the amount by a power of ten.
+    try:
+        decimals = int(meta["decimals"])
+        if not 0 <= decimals <= 255:
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        return jsonify({"success": False, "error": "Could not read this jetton's decimals, so the amount cannot be converted safely"}), 502
+    return jsonify({
+        "success": True,
+        "wallet_address": wallet,
+        "decimals": decimals,
+        "symbol": meta.get("symbol", ""),
+        "balance": str(data.get("balance", "0"))
+    }), 200
+
+
 @app.route("/api/ton/transactions/<address>", methods=["GET"])
 def get_ton_transactions(address):
-    tonapi_key = os.getenv("TONAPI_KEY")
-    if tonapi_key:
-        try:
-            req = urllib.request.Request(
-                f"https://tonapi.io/v2/blockchain/accounts/{quote(address, safe='')}/transactions?limit=10",
-                headers={"Authorization": f"Bearer {tonapi_key}"}
-            )
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                data = json.loads(resp.read().decode())
-                txs = []
-                for tx in data.get("transactions", []):
-                    txs.append({
-                        "hash": tx.get("hash"),
-                        "type": "transaction",
-                        "utime": tx.get("utime")
-                    })
-                return jsonify({
-                    "success": True,
-                    "address": address,
-                    "transactions": txs
-                }), 200
-        except Exception:
-            pass
+    try:
+        data = tonapi_get(f"/blockchain/accounts/{quote(address, safe='')}/transactions?limit=10")
+        txs = []
+        for tx in data.get("transactions", []):
+            txs.append({
+                "hash": tx.get("hash"),
+                "type": "transaction",
+                "utime": tx.get("utime")
+            })
+        return jsonify({
+            "success": True,
+            "address": address,
+            "transactions": txs
+        }), 200
+    except Exception:
+        pass
 
     return jsonify({
         "success": True,
+        "simulated": True,
         "address": address,
         "transactions": [
             {

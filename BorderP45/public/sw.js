@@ -1,8 +1,9 @@
-const CACHE_NAME = 'borderp45-cache-v2';
+const CACHE_NAME = 'borderp45-cache-v3';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/manifest.json',
+  '/ton-payloads.js',
   '/sw.js'
 ];
 
