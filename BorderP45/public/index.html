@@ -399,6 +399,8 @@
     }
 
     async function fetchTonAccountInfo(address) {
+      // A response that arrives after the wallet changed or disconnected is dropped.
+      const isCurrentWallet = () => address === currentRawAddress;
       try {
         const encodedAddr = encodeURIComponent(address);
         // BOLT OPTIMIZATION: Execute independent account and transaction fetches concurrently using Promise.all
@@ -410,6 +412,7 @@
 
         if (res.ok) {
           const data = await res.json();
+          if (!isCurrentWallet()) return;
           if (data.simulated) {
             document.getElementById('walletBalance').textContent = '— TON';
           } else if (data.balance !== undefined) {
@@ -418,6 +421,7 @@
         }
         if (txRes.ok) {
           const txData = await txRes.json();
+          if (!isCurrentWallet()) return;
           const activityEl = document.getElementById('activityList');
           if (txData.simulated) {
             activityEl.textContent = 'Live transactions are unavailable right now.';
